@@ -1,0 +1,69 @@
+@import '@fontsource/playfair-display/400.css';
+@import '@fontsource/playfair-display/500.css';
+@import '@fontsource/playfair-display/600.css';
+@import '@fontsource/manrope/400.css';
+@import '@fontsource/manrope/500.css';
+@import '@fontsource/manrope/600.css';
+@import "tailwindcss";
+@plugin "tailwindcss-animate";
+
+@theme {
+  /* Colors */
+  --color-background: hsl(44 20% 99%);
+  --color-foreground: hsl(215 25% 10%);
+  --color-card: hsl(0 0% 100%);
+  --color-card-foreground: hsl(215 25% 10%);
+  --color-popover: hsl(0 0% 100%);
+  --color-popover-foreground: hsl(215 25% 10%);
+  --color-primary: #7e9f89;
+  --color-primary-foreground: #FFFFFF;
+  --color-primary-hover: #6B8A76;
+  --color-secondary: #E6E6FA;
+  --color-secondary-foreground: #4A4A6A;
+  --color-muted: hsl(210 17% 92%);
+  --color-muted-foreground: hsl(215 16% 58%);
+  --color-accent: hsl(152 18% 57%);
+  --color-accent-foreground: hsl(0 0% 100%);
+  --color-destructive: hsl(0 84% 60%);
+  --color-destructive-foreground: hsl(0 0% 100%);
+  --color-border: hsl(30 14% 87%);
+  --color-input: hsl(30 14% 87%);
+  --color-ring: hsl(152 18% 57%);
+
+   --color-btn-primary: #3B82F6;
+  --color-btn-primary-hover: #2563EB;
+
+  /* Border radius */
+  --radius-lg: 1rem;
+  --radius-md: calc(1rem - 2px);
+  --radius-sm: calc(1rem - 4px);
+
+  /* Fonts */
+  --font-serif: 'Playfair Display', serif;
+  --font-sans: 'Manrope', sans-serif;
+}
+
+@layer base {
+  * {
+    border-color: var(--color-border);
+  }
+
+  body {
+    background-color: #FDFCF8;
+    color: var(--color-foreground);
+    font-family: var(--font-sans);
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-serif);
+  }
+}
+
+@layer utilities {
+  .font-serif {
+    font-family: var(--font-serif);
+  }
+  .font-sans {
+    font-family: var(--font-sans);
+  }
+}
