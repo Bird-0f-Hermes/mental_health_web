@@ -24,6 +24,13 @@ const Landing = ({ userId }) => {
             >
               My History
             </button>
+            <button
+              onClick={() => { window.location.href = "http://localhost:5000/auth/logout"; }}
+              data-testid="dashboard-nav-button"
+              className="text-slate-600 hover:text-red-700 transition-colors text-sm font-medium"
+            >
+              logout
+            </button>
           </div>
         </nav>
         

@@ -16,3 +16,11 @@ CREATE TABLE assessments (
 
 -- index for user_id
 CREATE INDEX idx_assessments_user_id ON assessments (user_id);
+CREATE TABLE users (
+  id SERIAL PRIMARY KEY,
+  google_id VARCHAR(255) UNIQUE,
+  email VARCHAR(255) UNIQUE NOT NULL,
+  display_name VARCHAR(255),
+  avatar_url TEXT,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);

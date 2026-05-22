@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
+import LoginPage from './assets/LoginPage'; 
 import Landing from './assets/Landing';
 import Assessment from './assets/Assessment';
 import Results from './assets/Result';
@@ -26,7 +27,9 @@ function App() {
       <BrowserRouter>
         <AnimatePresence mode="wait">
           <Routes>
-            <Route path="/" element={<Landing userId={userId} />} />
+            <Route path="/" element={<LoginPage />} />
+            <Route path="/landing" element={<Landing userId={userId} />} />
+
             <Route path="/assessment" element={<Assessment userId={userId} />} />
             <Route path="/results/:assessmentId" element={<Results userId={userId} />} />
             <Route path="/history" element={<History userId={userId} />} />
