@@ -20,7 +20,7 @@ const Results = ({ userId }) => {
   //////////////////////////////////////////
   const fetchAssessment = async () => {
     try {
-      const response = await axios.get(`${API}/assessments/${assessmentId}`);
+      const response = await axios.get(`${API}/assessments/${assessmentId}`, { withCredentials: true });
       setAssessment(response.data);
     } catch (error) {
       console.error('Error fetching assessment:', error);

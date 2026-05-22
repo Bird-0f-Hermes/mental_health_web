@@ -1,6 +1,4 @@
 // server.js - ESM (import) version for package.json "type": "module"
-// Requires: npm install express pg dotenv cors uuid express-session passport passport-google-oauth20
-
 import dotenv from "dotenv";
 dotenv.config();
 
@@ -28,8 +26,6 @@ app.use(
   })
 );
 
-
-
 app.use(express.json());
 
 const pool = new Pool({
@@ -47,12 +43,38 @@ app.use(
       maxAge: 7 * 24 * 60 * 60 * 1000,
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
+      sameSite: "lax", // ← add this
     },
   })
 );
 app.use(passport.initialize());
 app.use(passport.session());
 
+// ─── Helper: create per-user assessments table ───────────────────────────────
+async function createUserAssessmentsTable(userId) {
+  // Sanitize userId to make a safe table name (replace hyphens for UUID, or just use numeric id)
+  const tableName = `assessments_${userId.toString().replace(/-/g, "_")}`;
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS ${tableName} (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      user_id TEXT NOT NULL,
+      depression_score INT NOT NULL,
+      anxiety_score INT NOT NULL,
+      stress_score INT NOT NULL,
+      depression_level TEXT NOT NULL,
+      anxiety_level TEXT NOT NULL,
+      stress_level TEXT NOT NULL,
+      timestamp TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      depression_responses JSONB NOT NULL,
+      anxiety_responses JSONB NOT NULL,
+      stress_responses JSONB NOT NULL
+    );
+  `);
+  console.log(`✅ Table ensured: ${tableName}`);
+  return tableName;
+}
+
+// ─── Auth ─────────────────────────────────────────────────────────────────────
 app.get(
   "/auth/google",
   passport.authenticate("google", { scope: ["profile", "email"] })
@@ -61,8 +83,14 @@ app.get(
 app.get(
   "/auth/google/callback",
   passport.authenticate("google", { failureRedirect: "/login" }),
-  (req, res) => {
-    res.redirect(process.env.CORS_ORIGINS + "/landing");
+  async (req, res, next) => {
+    try {
+      // Create the user's own assessments table right after login/signup
+      await createUserAssessmentsTable(req.user.id);
+      res.redirect(process.env.CORS_ORIGINS + "/landing");
+    } catch (err) {
+      next(err);
+    }
   }
 );
 
@@ -74,7 +102,7 @@ app.get("/auth/logout", (req, res, next) => {
       res.clearCookie("connect.sid", {
         path: "/",
         httpOnly: true,
-        secure: false,     // match exactly what was set on login
+        secure: false,
         sameSite: "lax",
       });
       res.redirect(process.env.CORS_ORIGINS);
@@ -90,7 +118,18 @@ app.get("/auth/me", (req, res) => {
   }
 });
 
-// Simple validation helpers
+// ─── Middleware: require login ────────────────────────────────────────────────
+function requireAuth(req, res, next) {
+  console.log('Session:', req.session);
+  console.log('isAuthenticated:', req.isAuthenticated());
+  console.log('User:', req.user);
+  if (!req.isAuthenticated()) {
+    return res.status(401).json({ error: "Not authenticated" });
+  }
+  next();
+}
+
+// ─── Validation helpers ───────────────────────────────────────────────────────
 function validateAssessmentSubmit(body) {
   if (
     !Array.isArray(body.depression_responses) ||
@@ -114,7 +153,7 @@ function validateRecommendationRequest(body) {
   return true;
 }
 
-// Score calculations
+// ─── Score calculations ───────────────────────────────────────────────────────
 function calculateDepressionScore(responses) {
   const total = responses.reduce((sum, r) => sum + r.answer, 0);
   let level;
@@ -145,25 +184,30 @@ function calculateStressScore(responses) {
   return [total, level];
 }
 
-// Assessment submission route
-apiRouter.post("/assessments", async (req, res) => {
+// ─── Assessment routes ────────────────────────────────────────────────────────
+
+// Submit assessment — always uses the logged-in user's ID from session
+apiRouter.post("/assessments", requireAuth, async (req, res) => {
   try {
     console.log("📥 Request body:", JSON.stringify(req.body, null, 2));
     validateAssessmentSubmit(req.body);
-    const user_id = req.body.user_id || uuidv4();
+
+    // ✅ Always use the session user's ID, never trust req.body.user_id
+    const user_id = req.user.id;
+    const tableName = `assessments_${user_id.toString().replace(/-/g, "_")}`;
 
     const [depression_score, depression_level] = calculateDepressionScore(req.body.depression_responses);
     const [anxiety_score, anxiety_level] = calculateAnxietyScore(req.body.anxiety_responses);
     const [stress_score, stress_level] = calculateStressScore(req.body.stress_responses);
 
     console.log("📊 Scores:", { depression_score, anxiety_score, stress_score });
+    console.log(`💾 Inserting into ${tableName}...`);
 
     const id = uuidv4();
     const timestamp = new Date().toISOString();
 
-    console.log("💾 Inserting into DB...");
     const dbRes = await pool.query(
-      `INSERT INTO assessments (id, user_id, depression_score, anxiety_score, stress_score,
+      `INSERT INTO ${tableName} (id, user_id, depression_score, anxiety_score, stress_score,
         depression_level, anxiety_level, stress_level, timestamp, depression_responses,
         anxiety_responses, stress_responses)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
@@ -187,33 +231,28 @@ apiRouter.post("/assessments", async (req, res) => {
   }
 });
 
-// Get assessment history for a user
-apiRouter.get("/assessments/history/:user_id", async (req, res) => {
+// server.js — change the route from /history/:user_id to /history/me
+apiRouter.get("/assessments/history/me", requireAuth, async (req, res) => {
   try {
+    const user_id = req.user.id;
+    const tableName = `assessments_${user_id.toString().replace(/-/g, "_")}`;
     const dbRes = await pool.query(
-      `SELECT * FROM assessments WHERE user_id = $1 ORDER BY timestamp DESC LIMIT 100`,
-      [req.params.user_id]
+      `SELECT * FROM ${tableName} ORDER BY timestamp DESC LIMIT 100`
     );
-    const assessments = dbRes.rows.map((row) => ({
-      ...row,
-      depression_responses: typeof row.depression_responses === "string"
-        ? JSON.parse(row.depression_responses) : row.depression_responses,
-      anxiety_responses: typeof row.anxiety_responses === "string"
-        ? JSON.parse(row.anxiety_responses) : row.anxiety_responses,
-      stress_responses: typeof row.stress_responses === "string"
-        ? JSON.parse(row.stress_responses) : row.stress_responses,
-    }));
-    res.json(assessments);
+    res.json(dbRes.rows);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
 // Get specific assessment by ID
-apiRouter.get("/assessments/:assessment_id", async (req, res) => {
+apiRouter.get("/assessments/:assessment_id", requireAuth, async (req, res) => {
   try {
+    const user_id = req.user.id;
+    const tableName = `assessments_${user_id.toString().replace(/-/g, "_")}`;
+
     const dbRes = await pool.query(
-      "SELECT * FROM assessments WHERE id = $1",
+      `SELECT * FROM ${tableName} WHERE id = $1`,
       [req.params.assessment_id]
     );
     if (dbRes.rows.length === 0) {
@@ -225,13 +264,16 @@ apiRouter.get("/assessments/:assessment_id", async (req, res) => {
   }
 });
 
-// Recommendations route
-apiRouter.post("/recommendations", async (req, res) => {
+// ─── Recommendations ──────────────────────────────────────────────────────────
+apiRouter.post("/recommendations", requireAuth, async (req, res) => {
   try {
     validateRecommendationRequest(req.body);
 
+    const user_id = req.user.id;
+    const tableName = `assessments_${user_id.toString().replace(/-/g, "_")}`;
+
     const dbRes = await pool.query(
-      "SELECT * FROM assessments WHERE id = $1",
+      `SELECT * FROM ${tableName} WHERE id = $1`,
       [req.body.assessment_id]
     );
     if (dbRes.rows.length === 0) {
@@ -286,6 +328,7 @@ Keep the tone warm, non-judgmental, and encouraging. Do not diagnose. Do not use
   }
 });
 
+// ─── Root ─────────────────────────────────────────────────────────────────────
 app.get("/", (req, res) => {
   res.json({ message: "Mental Health Assessment API is running!" });
 });

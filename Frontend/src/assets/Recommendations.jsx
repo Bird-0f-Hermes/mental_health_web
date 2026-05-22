@@ -21,7 +21,7 @@ const Recommendations = ({ userId }) => {
     try {
       const response = await axios.post(`${API}/recommendations`, {
         assessment_id: assessmentId
-      });
+      }, { withCredentials: true });
       setRecommendations(response.data);
     } catch (error) {
       console.error('Error fetching recommendations:', error);

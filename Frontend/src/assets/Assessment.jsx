@@ -80,7 +80,7 @@ const Assessment = ({ userId }) => {
         }))
       };
 
-      const response = await axios.post(`${API}/assessments`, payload);
+      const response = await axios.post(`${API}/assessments`, payload, {withCredentials: true,});
       navigate(`/results/${response.data.id}`);
     } catch (error) {
       console.error('Error submitting assessment:', error);

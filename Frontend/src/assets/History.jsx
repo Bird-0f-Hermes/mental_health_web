@@ -13,27 +13,25 @@ const History = ({ userId }) => {
   const [assessments, setAssessments] = useState([]);
   const [loading, setLoading] = useState(true);
   //////////////////////////////////////////
-  useEffect(() => {
-    if (userId) {
-      fetchHistory();
-    } else {
-      setLoading(false);
-    }
-  }, [userId]);
+useEffect(() => {
+  fetchHistory();
+}, []);
 
-  const fetchHistory = async () => {
-    try {
-      const response = await axios.get(`${API}/assessments/history/${userId}`);
-    // Handle both { data: [...] } and plain array responses
-      const data = Array.isArray(response.data) ? response.data : response.data.assessments ?? [];
-      setAssessments(data);
-    } catch (error) {
-      console.error('Error fetching history:', error);
-      setAssessments([]);
-    } finally {
-      setLoading(false);
-    }
-  };
+// Update fetchHistory — don't rely on userId at all, session handles it
+const fetchHistory = async () => {
+  try {
+    const response = await axios.get(`${API}/assessments/history/me`, { 
+      withCredentials: true 
+    });
+    const data = Array.isArray(response.data) ? response.data : response.data.assessments ?? [];
+    setAssessments(data);
+  } catch (error) {
+    console.error('Error fetching history:', error);
+    setAssessments([]);
+  } finally {
+    setLoading(false);
+  }
+};
 
   const formatDate = (timestamp) => {
     const date = new Date(timestamp);
