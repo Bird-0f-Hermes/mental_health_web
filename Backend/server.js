@@ -9,7 +9,9 @@ import { Pool } from "pg";
 import session from "express-session";
 import passport from "passport";
 import "./config/passport.js";
+import connectPgSimple from "connect-pg-simple";
 
+const PgSession = connectPgSimple(session);
 const app = express();
 const apiRouter = express.Router();
 
@@ -36,6 +38,10 @@ pool.on("error", (err) => console.error("❌ PostgreSQL Error:", err));
 
 app.use(
   session({
+    store: new PgSession({
+      pool: pool,              // reuse your existing pool
+      tableName: "session",
+    }),
     secret: process.env.SESSION_SECRET,
     resave: false,
     saveUninitialized: false,
@@ -43,7 +49,7 @@ app.use(
       maxAge: 7 * 24 * 60 * 60 * 1000,
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
-      sameSite: "lax", // ← add this
+      sameSite: "lax",
     },
   })
 );
@@ -52,7 +58,6 @@ app.use(passport.session());
 
 // ─── Helper: create per-user assessments table ───────────────────────────────
 async function createUserAssessmentsTable(userId) {
-  // Sanitize userId to make a safe table name (replace hyphens for UUID, or just use numeric id)
   const tableName = `assessments_${userId.toString().replace(/-/g, "_")}`;
   await pool.query(`
     CREATE TABLE IF NOT EXISTS ${tableName} (
@@ -82,15 +87,30 @@ app.get(
 
 app.get(
   "/auth/google/callback",
-  passport.authenticate("google", { failureRedirect: "/login" }),
-  async (req, res, next) => {
-    try {
-      // Create the user's own assessments table right after login/signup
-      await createUserAssessmentsTable(req.user.id);
-      res.redirect(process.env.CORS_ORIGINS + "/landing");
-    } catch (err) {
-      next(err);
-    }
+  (req, res, next) => {
+    passport.authenticate("google", (err, user, info) => {
+      console.log("🔁 OAuth callback hit");
+      console.log("❌ err:", err);
+      console.log("👤 user:", user);
+      console.log("ℹ️ info:", info);
+
+      if (err) return next(err);
+      if (!user) return res.redirect("/login");
+
+      req.logIn(user, async (loginErr) => {
+        if (loginErr) {
+          console.error("❌ logIn error:", loginErr);
+          return next(loginErr);
+        }
+        console.log("✅ logIn success, session:", req.session);
+        try {
+          await createUserAssessmentsTable(req.user.id);
+          res.redirect(process.env.CORS_ORIGINS + "/landing");
+        } catch (tableErr) {
+          next(tableErr);
+        }
+      });
+    })(req, res, next);
   }
 );
 
@@ -120,9 +140,9 @@ app.get("/auth/me", (req, res) => {
 
 // ─── Middleware: require login ────────────────────────────────────────────────
 function requireAuth(req, res, next) {
-  console.log('Session:', req.session);
-  console.log('isAuthenticated:', req.isAuthenticated());
-  console.log('User:', req.user);
+  console.log("Session:", req.session);
+  console.log("isAuthenticated:", req.isAuthenticated());
+  console.log("User:", req.user);
   if (!req.isAuthenticated()) {
     return res.status(401).json({ error: "Not authenticated" });
   }
@@ -138,11 +158,30 @@ function validateAssessmentSubmit(body) {
   ) {
     throw new Error("Responses must be arrays");
   }
+
   body.depression_responses.forEach((r) => {
     if (typeof r.question_id !== "string" || typeof r.answer !== "number") {
-      throw new Error("Invalid response format");
+      throw new Error("Invalid depression response format");
     }
   });
+
+  // Anxiety answers are open-ended strings
+  body.anxiety_responses.forEach((r) => {
+    if (
+      typeof r.question_id !== "string" ||
+      typeof r.answer !== "string" ||
+      !r.answer.trim()
+    ) {
+      throw new Error("Invalid anxiety response format — answers cannot be empty");
+    }
+  });
+
+  body.stress_responses.forEach((r) => {
+    if (typeof r.question_id !== "string" || typeof r.answer !== "number") {
+      throw new Error("Invalid stress response format");
+    }
+  });
+
   return true;
 }
 
@@ -165,14 +204,58 @@ function calculateDepressionScore(responses) {
   return [total, level];
 }
 
-function calculateAnxietyScore(responses) {
-  const total = responses.reduce((sum, r) => sum + r.answer, 0);
-  let level;
-  if (total <= 4) level = "Minimal";
-  else if (total <= 9) level = "Mild";
-  else if (total <= 14) level = "Moderate";
-  else level = "Severe";
-  return [total, level];
+async function calculateAnxietyScore(responses) {
+  const anxietyQuestions = [
+    "Feeling nervous, anxious, or on edge",
+    "Not being able to stop or control worrying",
+    "Worrying too much about different things",
+    "Trouble relaxing",
+    "Being so restless that it is hard to sit still",
+    "Becoming easily annoyed or irritable",
+    "Feeling afraid as if something awful might happen",
+  ];
+
+  const formattedAnswers = responses
+    .map((r, i) => `Q${i + 1}: ${anxietyQuestions[i]}\nAnswer: ${r.answer}`)
+    .join("\n\n");
+
+  const aiResponse = await fetch(
+    "https://api.groq.com/openai/v1/chat/completions",
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${process.env.API_KEY}`,
+      },
+      body: JSON.stringify({
+        model: "llama-3.3-70b-versatile",
+        max_tokens: 100,
+        messages: [
+          {
+            role: "system",
+            content: `You are a mental health assessment assistant. Based on the user's open-ended answers to GAD-7 anxiety questions, return ONLY a raw JSON object with no markdown, no backticks, no explanation:
+{"score": <number 0-21>, "level": <"Minimal" | "Mild" | "Moderate" | "Severe">}
+
+Scoring guide:
+- 0-4: Minimal
+- 5-9: Mild  
+- 10-14: Moderate
+- 15-21: Severe`,
+          },
+          {
+            role: "user",
+            content: `Patient's anxiety assessment responses:\n\n${formattedAnswers}`,
+          },
+        ],
+        temperature: 0.1,
+      }),
+    }
+  );
+
+  const aiData = await aiResponse.json();
+  const raw = aiData.choices[0].message.content.trim();
+  const { score, level } = JSON.parse(raw);
+  return [score, level];
 }
 
 function calculateStressScore(responses) {
@@ -185,20 +268,23 @@ function calculateStressScore(responses) {
 }
 
 // ─── Assessment routes ────────────────────────────────────────────────────────
-
-// Submit assessment — always uses the logged-in user's ID from session
 apiRouter.post("/assessments", requireAuth, async (req, res) => {
   try {
     console.log("📥 Request body:", JSON.stringify(req.body, null, 2));
     validateAssessmentSubmit(req.body);
 
-    // ✅ Always use the session user's ID, never trust req.body.user_id
     const user_id = req.user.id;
     const tableName = `assessments_${user_id.toString().replace(/-/g, "_")}`;
 
-    const [depression_score, depression_level] = calculateDepressionScore(req.body.depression_responses);
-    const [anxiety_score, anxiety_level] = calculateAnxietyScore(req.body.anxiety_responses);
-    const [stress_score, stress_level] = calculateStressScore(req.body.stress_responses);
+    const [depression_score, depression_level] = calculateDepressionScore(
+      req.body.depression_responses
+    );
+    const [anxiety_score, anxiety_level] = await calculateAnxietyScore(
+      req.body.anxiety_responses
+    );
+    const [stress_score, stress_level] = calculateStressScore(
+      req.body.stress_responses
+    );
 
     console.log("📊 Scores:", { depression_score, anxiety_score, stress_score });
     console.log(`💾 Inserting into ${tableName}...`);
@@ -213,9 +299,14 @@ apiRouter.post("/assessments", requireAuth, async (req, res) => {
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
        RETURNING *`,
       [
-        id, user_id,
-        depression_score, anxiety_score, stress_score,
-        depression_level, anxiety_level, stress_level,
+        id,
+        user_id,
+        depression_score,
+        anxiety_score,
+        stress_score,
+        depression_level,
+        anxiety_level,
+        stress_level,
         timestamp,
         JSON.stringify(req.body.depression_responses),
         JSON.stringify(req.body.anxiety_responses),
@@ -231,7 +322,6 @@ apiRouter.post("/assessments", requireAuth, async (req, res) => {
   }
 });
 
-// server.js — change the route from /history/:user_id to /history/me
 apiRouter.get("/assessments/history/me", requireAuth, async (req, res) => {
   try {
     const user_id = req.user.id;
@@ -245,7 +335,6 @@ apiRouter.get("/assessments/history/me", requireAuth, async (req, res) => {
   }
 });
 
-// Get specific assessment by ID
 apiRouter.get("/assessments/:assessment_id", requireAuth, async (req, res) => {
   try {
     const user_id = req.user.id;
@@ -297,18 +386,21 @@ Please provide:
 Keep the tone warm, non-judgmental, and encouraging. Do not diagnose. Do not use clinical jargon.
     `.trim();
 
-    const aiResponse = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Authorization": `Bearer ${process.env.API_KEY}`,
-      },
-      body: JSON.stringify({
-        model: "llama-3.3-70b-versatile",
-        max_tokens: 1024,
-        messages: [{ role: "user", content: prompt }],
-      }),
-    });
+    const aiResponse = await fetch(
+      "https://api.groq.com/openai/v1/chat/completions",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${process.env.API_KEY}`,
+        },
+        body: JSON.stringify({
+          model: "llama-3.3-70b-versatile",
+          max_tokens: 1024,
+          messages: [{ role: "user", content: prompt }],
+        }),
+      }
+    );
 
     const aiData = await aiResponse.json();
     const recommendations = aiData.choices[0].message.content;

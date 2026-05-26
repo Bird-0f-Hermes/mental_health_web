@@ -103,7 +103,7 @@ export default function LoginPage() {
               background: "linear-gradient(135deg,#6C63FF,#a78bfa)",
               display: "flex", alignItems: "center", justifyContent: "center",
               fontSize: 11, fontWeight: 500, color: "#fff", flexShrink: 0,
-            }}>SR</div>
+            }}>D</div>
             <div>
               <div style={{ fontSize: 12, fontWeight: 500, color: "#d1d5db" }}>dummy</div>
               <div style={{ fontSize: 11, color: "#6b7280" }}>User since 2024</div>

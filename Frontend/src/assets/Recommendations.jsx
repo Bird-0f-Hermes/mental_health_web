@@ -65,7 +65,7 @@ const Recommendations = ({ userId }) => {
               Back to Results
             </button>
             <button
-              onClick={() => navigate('/')}
+              onClick={() => navigate('/landing')}
               data-testid="home-button"
               className="text-slate-600 hover:text-primary transition-colors text-sm font-medium flex items-center gap-2"
             >

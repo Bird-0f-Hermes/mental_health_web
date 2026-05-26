@@ -11,13 +11,13 @@ export const depressionQuestions = [
 ];
 
 export const anxietyQuestions = [
-  { id: 'anx_1', text: 'Feeling nervous, anxious, or on edge', category: 'anxiety' },
-  { id: 'anx_2', text: 'Not being able to stop or control worrying', category: 'anxiety' },
-  { id: 'anx_3', text: 'Worrying too much about different things', category: 'anxiety' },
-  { id: 'anx_4', text: 'Trouble relaxing', category: 'anxiety' },
-  { id: 'anx_5', text: 'Being so restless that it is hard to sit still', category: 'anxiety' },
-  { id: 'anx_6', text: 'Becoming easily annoyed or irritable', category: 'anxiety' },
-  { id: 'anx_7', text: 'Feeling afraid as if something awful might happen', category: 'anxiety' }
+  { id: 'anx_1', text: 'Feeling nervous, anxious, or on edge', category: 'anxiety', openEnded: true },
+  { id: 'anx_2', text: 'Not being able to stop or control worrying', category: 'anxiety', openEnded: true },
+  { id: 'anx_3', text: 'Worrying too much about different things', category: 'anxiety', openEnded: true },
+  { id: 'anx_4', text: 'Trouble relaxing', category: 'anxiety', openEnded: true },
+  { id: 'anx_5', text: 'Being so restless that it is hard to sit still', category: 'anxiety', openEnded: true },
+  { id: 'anx_6', text: 'Becoming easily annoyed or irritable', category: 'anxiety', openEnded: true },
+  { id: 'anx_7', text: 'Feeling afraid as if something awful might happen', category: 'anxiety', openEnded: true }
 ];
 
 export const stressQuestions = [

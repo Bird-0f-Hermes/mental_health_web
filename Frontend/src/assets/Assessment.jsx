@@ -100,7 +100,7 @@ const Assessment = ({ userId }) => {
           <div className="max-w-5xl mx-auto px-6 py-4">
             <div className="flex justify-between items-center mb-4">
               <button
-                onClick={() => navigate('/')}
+                onClick={() => navigate('/landing')}
                 data-testid="back-to-home-button"
                 className="text-slate-600 hover:text-primary transition-colors text-sm font-medium flex items-center gap-2"
               >
@@ -142,29 +142,64 @@ const Assessment = ({ userId }) => {
             </div>
             
             {/*Answer Options*/}
-            <div className="space-y-3" data-testid="answer-options">
-              {currentSectionData.options.map((option) => (
-                <button
-                  key={option.value}
-                  onClick={() => handleAnswer(option.value)}
-                  data-testid={`answer-option-${option.value}`}
-                  className={`w-full text-left p-5 rounded-2xl border-2 transition-all duration-200 ${
-                    currentAnswer === option.value
-                      ? 'border-primary bg-primary/5 shadow-sm'
-                      : 'border-stone-200/60 bg-white/50 hover:border-primary/50 hover:bg-primary/5'
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-base font-sans text-slate-700 font-medium">
-                      {option.label}
-                    </span>
-                    {currentAnswer === option.value && (
-                      <Check className="w-5 h-5 text-primary" strokeWidth={2} />
-                    )}
-                  </div>
-                </button>
-              ))}
-            </div>
+            {/*Answer Options*/}
+{question?.openEnded ? (
+  <div className="space-y-4">
+    <textarea
+      className="w-full p-5 rounded-2xl border-2 border-stone-200/60 bg-white/50 
+                 focus:border-primary focus:outline-none text-slate-700 
+                 resize-none font-sans text-base"
+      rows={5}
+      placeholder="Describe how you've been feeling..."
+      value={currentAnswer || ''}
+      onChange={(e) => {
+        setResponses(prev => ({
+          ...prev,
+          [currentSectionData.key]: {
+            ...prev[currentSectionData.key],
+            [question.id]: e.target.value
+          }
+        }));
+      }}
+    />
+    <button
+      onClick={() => handleAnswer(currentAnswer || '')}
+      disabled={!currentAnswer?.trim()}
+      className="w-full p-5 rounded-2xl bg-primary text-white font-medium 
+                 disabled:opacity-40 transition-all duration-200 flex items-center 
+                 justify-center gap-2"
+    >
+      {currentQuestion < totalQuestions - 1 || currentSection < sections.length - 1
+        ? <><span>Next</span><ChevronRight className="w-4 h-4" /></>
+        : <><span>Submit</span><Check className="w-4 h-4" /></>
+      }
+    </button>
+  </div>
+) : (
+  <div className="space-y-3" data-testid="answer-options">
+    {currentSectionData.options.map((option) => (
+      <button
+        key={option.value}
+        onClick={() => handleAnswer(option.value)}
+        data-testid={`answer-option-${option.value}`}
+        className={`w-full text-left p-5 rounded-2xl border-2 transition-all duration-200 ${
+          currentAnswer === option.value
+            ? 'border-primary bg-primary/5 shadow-sm'
+            : 'border-stone-200/60 bg-white/50 hover:border-primary/50 hover:bg-primary/5'
+        }`}
+      >
+        <div className="flex items-center justify-between">
+          <span className="text-base font-sans text-slate-700 font-medium">
+            {option.label}
+          </span>
+          {currentAnswer === option.value && (
+            <Check className="w-5 h-5 text-primary" strokeWidth={2} />
+          )}
+        </div>
+      </button>
+    ))}
+  </div>
+)}
 
             {/*Previous Button*/}
             {currentQuestion > 0 || currentSection > 0 ? (

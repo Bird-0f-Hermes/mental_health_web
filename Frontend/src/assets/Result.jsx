@@ -83,7 +83,7 @@ const Results = ({ userId }) => {
         <nav className="sticky top-0 z-50 backdrop-blur-md bg-white/50 border-b border-stone-200/60">
           <div className="max-w-5xl mx-auto px-6 py-4">
             <button
-              onClick={() => navigate('/')}
+              onClick={() => navigate('/landing')}
               data-testid="back-to-home-button"
               className="text-slate-600 hover:text-primary transition-colors text-sm font-medium flex items-center gap-2"
             >
