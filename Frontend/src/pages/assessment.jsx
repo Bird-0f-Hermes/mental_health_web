@@ -1,86 +1,70 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import axios from 'axios';
 import { ChevronLeft, ChevronRight, Check } from 'lucide-react';
-import { depressionQuestions, anxietyQuestions, stressQuestions, answerOptions, stressAnswerOptions } from './questions';
-//////////////////////////////////////////////////////////////////////////////////
-const BACKEND_URL = import.meta.env.VITE_REACT_APP_BACKEND_URL;
-const API = `${BACKEND_URL}/api`;
-//////////////////////////////////////////////////////////////////////////////////
+import { depressionQuestions, anxietyQuestions, stressQuestions, answerOptions, stressAnswerOptions } from '../assets/questions';
+import api from '../utils/api';
+
+const sections = [
+  { name: 'Depression', questions: depressionQuestions, key: 'depression', options: answerOptions },
+  { name: 'Anxiety',    questions: anxietyQuestions,    key: 'anxiety',    options: answerOptions },
+  { name: 'Stress',     questions: stressQuestions,     key: 'stress',     options: stressAnswerOptions },
+];
+
 const Assessment = ({ userId }) => {
   const navigate = useNavigate();
   const [currentSection, setCurrentSection] = useState(0);
   const [currentQuestion, setCurrentQuestion] = useState(0);
-  const [responses, setResponses] = useState({
-    depression: {},
-    anxiety: {},
-    stress: {}
-  });
+  const [responses, setResponses] = useState({ depression: {}, anxiety: {}, stress: {} });
   const [isSubmitting, setIsSubmitting] = useState(false);
-  ////////////////////////////////////////////////////////
-  const sections = [
-    { name: 'Depression', questions: depressionQuestions, key: 'depression', options: answerOptions },
-    { name: 'Anxiety', questions: anxietyQuestions, key: 'anxiety', options: answerOptions },
-    { name: 'Stress', questions: stressQuestions, key: 'stress', options: stressAnswerOptions }
-  ];
-  //
+
   const currentSectionData = sections[currentSection];
   const question = currentSectionData.questions[currentQuestion];
   const totalQuestions = currentSectionData.questions.length;
   const progress = ((currentQuestion + 1) / totalQuestions) * 100;
+  const currentAnswer = responses[currentSectionData.key][question?.id];
 
   const handleAnswer = (value) => {
-    // Save the response for the current question
     setResponses(prev => ({
       ...prev,
-      [currentSectionData.key]: {
-        ...prev[currentSectionData.key],
-        [question.id]: value
-      }
+      [currentSectionData.key]: { ...prev[currentSectionData.key], [question.id]: value },
     }));
-    // Move to next question after a short delay for better UX
+
     setTimeout(() => {
       if (currentQuestion < totalQuestions - 1) {
-        setCurrentQuestion(currentQuestion + 1);
+        setCurrentQuestion(q => q + 1);
       } else if (currentSection < sections.length - 1) {
-        setCurrentSection(currentSection + 1);
+        setCurrentSection(s => s + 1);
         setCurrentQuestion(0);
       } else {
         handleSubmit();
       }
     }, 300);
   };
-  // Handle going back to previous question
+
   const handlePrevious = () => {
     if (currentQuestion > 0) {
-      setCurrentQuestion(currentQuestion - 1);
+      setCurrentQuestion(q => q - 1);
     } else if (currentSection > 0) {
-      setCurrentSection(currentSection - 1);
+      setCurrentSection(s => s - 1);
       setCurrentQuestion(sections[currentSection - 1].questions.length - 1);
     }
   };
-  // Handle final submission of assessment
+
   const handleSubmit = async () => {
     setIsSubmitting(true);
     try {
+      const toArray = (obj) =>
+        Object.entries(obj).map(([question_id, answer]) => ({ question_id, answer }));
+
       const payload = {
         user_id: userId,
-        depression_responses: Object.entries(responses.depression).map(([question_id, answer]) => ({
-          question_id,
-          answer
-        })),
-        anxiety_responses: Object.entries(responses.anxiety).map(([question_id, answer]) => ({
-          question_id,
-          answer
-        })),
-        stress_responses: Object.entries(responses.stress).map(([question_id, answer]) => ({
-          question_id,
-          answer
-        }))
+        depression_responses: toArray(responses.depression),
+        anxiety_responses:    toArray(responses.anxiety),
+        stress_responses:     toArray(responses.stress),
       };
 
-      const response = await axios.post(`${API}/assessments`, payload, {withCredentials: true,});
+      const response = await api.post('/assessments', payload);
       navigate(`/results/${response.data.id}`);
     } catch (error) {
       console.error('Error submitting assessment:', error);
@@ -89,12 +73,10 @@ const Assessment = ({ userId }) => {
     }
   };
 
-  const currentAnswer = responses[currentSectionData.key][question?.id];
-  //////////////////////////////////////////////////////////////////////////////////
   return (
     <div className="min-h-screen relative overflow-hidden">
       <div className="noise-texture" />
-      
+
       <div className="relative z-10">
         <nav className="sticky top-0 z-50 backdrop-blur-md bg-white/50 border-b border-stone-200/60">
           <div className="max-w-5xl mx-auto px-6 py-4">
@@ -129,7 +111,6 @@ const Assessment = ({ userId }) => {
             transition={{ duration: 0.3 }}
             className="glass-card shadow-[0_8px_30px_rgb(0,0,0,0.04)] rounded-3xl p-8 md:p-12"
           >
-            {/*Question Text*/}
             <div className="mb-8">
               <p className="text-sm font-sans text-slate-500 uppercase tracking-widest mb-4">
                 Question {currentQuestion + 1} of {totalQuestions}
@@ -140,69 +121,66 @@ const Assessment = ({ userId }) => {
                 <span className="text-primary">{question?.text}?</span>
               </h2>
             </div>
-            
-            {/*Answer Options*/}
-            {/*Answer Options*/}
-{question?.openEnded ? (
-  <div className="space-y-4">
-    <textarea
-      className="w-full p-5 rounded-2xl border-2 border-stone-200/60 bg-white/50 
-                 focus:border-primary focus:outline-none text-slate-700 
-                 resize-none font-sans text-base"
-      rows={5}
-      placeholder="Describe how you've been feeling..."
-      value={currentAnswer || ''}
-      onChange={(e) => {
-        setResponses(prev => ({
-          ...prev,
-          [currentSectionData.key]: {
-            ...prev[currentSectionData.key],
-            [question.id]: e.target.value
-          }
-        }));
-      }}
-    />
-    <button
-      onClick={() => handleAnswer(currentAnswer || '')}
-      disabled={!currentAnswer?.trim()}
-      className="w-full p-5 rounded-2xl bg-primary text-white font-medium 
-                 disabled:opacity-40 transition-all duration-200 flex items-center 
-                 justify-center gap-2"
-    >
-      {currentQuestion < totalQuestions - 1 || currentSection < sections.length - 1
-        ? <><span>Next</span><ChevronRight className="w-4 h-4" /></>
-        : <><span>Submit</span><Check className="w-4 h-4" /></>
-      }
-    </button>
-  </div>
-) : (
-  <div className="space-y-3" data-testid="answer-options">
-    {currentSectionData.options.map((option) => (
-      <button
-        key={option.value}
-        onClick={() => handleAnswer(option.value)}
-        data-testid={`answer-option-${option.value}`}
-        className={`w-full text-left p-5 rounded-2xl border-2 transition-all duration-200 ${
-          currentAnswer === option.value
-            ? 'border-primary bg-primary/5 shadow-sm'
-            : 'border-stone-200/60 bg-white/50 hover:border-primary/50 hover:bg-primary/5'
-        }`}
-      >
-        <div className="flex items-center justify-between">
-          <span className="text-base font-sans text-slate-700 font-medium">
-            {option.label}
-          </span>
-          {currentAnswer === option.value && (
-            <Check className="w-5 h-5 text-primary" strokeWidth={2} />
-          )}
-        </div>
-      </button>
-    ))}
-  </div>
-)}
 
-            {/*Previous Button*/}
-            {currentQuestion > 0 || currentSection > 0 ? (
+            {question?.openEnded ? (
+              <div className="space-y-4">
+                <textarea
+                  className="w-full p-5 rounded-2xl border-2 border-stone-200/60 bg-white/50
+                             focus:border-primary focus:outline-none text-slate-700
+                             resize-none font-sans text-base"
+                  rows={5}
+                  placeholder="Describe how you've been feeling..."
+                  value={currentAnswer || ''}
+                  onChange={(e) =>
+                    setResponses(prev => ({
+                      ...prev,
+                      [currentSectionData.key]: {
+                        ...prev[currentSectionData.key],
+                        [question.id]: e.target.value,
+                      },
+                    }))
+                  }
+                />
+                <button
+                  onClick={() => handleAnswer(currentAnswer || '')}
+                  disabled={!currentAnswer?.trim()}
+                  className="w-full p-5 rounded-2xl bg-primary text-white font-medium
+                             disabled:opacity-40 transition-all duration-200 flex items-center
+                             justify-center gap-2"
+                >
+                  {currentQuestion < totalQuestions - 1 || currentSection < sections.length - 1
+                    ? <><span>Next</span><ChevronRight className="w-4 h-4" /></>
+                    : <><span>Submit</span><Check className="w-4 h-4" /></>
+                  }
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-3" data-testid="answer-options">
+                {currentSectionData.options.map((option) => (
+                  <button
+                    key={option.value}
+                    onClick={() => handleAnswer(option.value)}
+                    data-testid={`answer-option-${option.value}`}
+                    className={`w-full text-left p-5 rounded-2xl border-2 transition-all duration-200 ${
+                      currentAnswer === option.value
+                        ? 'border-primary bg-primary/5 shadow-sm'
+                        : 'border-stone-200/60 bg-white/50 hover:border-primary/50 hover:bg-primary/5'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-base font-sans text-slate-700 font-medium">
+                        {option.label}
+                      </span>
+                      {currentAnswer === option.value && (
+                        <Check className="w-5 h-5 text-primary" strokeWidth={2} />
+                      )}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {(currentQuestion > 0 || currentSection > 0) && (
               <button
                 onClick={handlePrevious}
                 data-testid="previous-button"
@@ -211,7 +189,7 @@ const Assessment = ({ userId }) => {
                 <ChevronLeft className="w-4 h-4" />
                 Previous Question
               </button>
-            ) : null}
+            )}
           </motion.div>
 
           {isSubmitting && (

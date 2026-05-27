@@ -1,34 +1,28 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import axios from 'axios';
 import { ChevronLeft, Sparkles, BookOpen, Phone, Heart, Home } from 'lucide-react';
+import api from '../utils/api';
 
-const BACKEND_URL = import.meta.env.VITE_REACT_APP_BACKEND_URL;
-const API = `${BACKEND_URL}/api`;
+const CRISIS_RESOURCES = [
+  { label: '988 Suicide & Crisis Lifeline', detail: 'Call or text 988' },
+  { label: 'Crisis Text Line', detail: 'Text HOME to 741741' },
+  { label: 'Campus Counseling', detail: 'Contact your university counseling center' },
+  { label: 'Emergency', detail: 'Call 911 or go to your nearest emergency room' },
+];
 
-const Recommendations = ({ userId }) => {
+const Recommendations = () => {
   const { assessmentId } = useParams();
   const navigate = useNavigate();
   const [recommendations, setRecommendations] = useState(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetchRecommendations();
+    api.post('/recommendations', { assessment_id: assessmentId })
+      .then(res => setRecommendations(res.data))
+      .catch(err => console.error('Error fetching recommendations:', err))
+      .finally(() => setLoading(false));
   }, [assessmentId]);
-
-  const fetchRecommendations = async () => {
-    try {
-      const response = await axios.post(`${API}/recommendations`, {
-        assessment_id: assessmentId
-      }, { withCredentials: true });
-      setRecommendations(response.data);
-    } catch (error) {
-      console.error('Error fetching recommendations:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
 
   if (loading) {
     return (
@@ -52,7 +46,7 @@ const Recommendations = ({ userId }) => {
   return (
     <div className="min-h-screen relative overflow-hidden">
       <div className="noise-texture" />
-      
+
       <div className="relative z-10">
         <nav className="sticky top-0 z-50 backdrop-blur-md bg-white/50 border-b border-stone-200/60">
           <div className="max-w-5xl mx-auto px-6 py-4 flex justify-between items-center">
@@ -104,10 +98,8 @@ const Recommendations = ({ userId }) => {
               <Heart className="w-6 h-6 text-primary" strokeWidth={1.5} />
               <h2 className="text-2xl font-serif font-medium text-slate-800">Just for You</h2>
             </div>
-            <div className="prose prose-slate max-w-none">
-              <div className="text-base font-sans text-slate-700 leading-relaxed whitespace-pre-line">
-                {recommendations.recommendations}
-              </div>
+            <div className="text-base font-sans text-slate-700 leading-relaxed whitespace-pre-line">
+              {recommendations.recommendations}
             </div>
           </motion.div>
 
@@ -150,10 +142,9 @@ const Recommendations = ({ userId }) => {
                   If you're experiencing a mental health crisis or having thoughts of self-harm, please reach out for immediate help:
                 </p>
                 <ul className="space-y-2 text-base font-sans text-slate-700">
-                  <li><strong>988 Suicide & Crisis Lifeline:</strong> Call or text 988</li>
-                  <li><strong>Crisis Text Line:</strong> Text HOME to 741741</li>
-                  <li><strong>Campus Counseling:</strong> Contact your university counseling center</li>
-                  <li><strong>Emergency:</strong> Call 911 or go to your nearest emergency room</li>
+                  {CRISIS_RESOURCES.map(({ label, detail }) => (
+                    <li key={label}><strong>{label}:</strong> {detail}</li>
+                  ))}
                 </ul>
               </div>
             </div>
